@@ -64,7 +64,7 @@ jobs:
         if: inputs.include_intel_1000_firmware
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ${{ vars.HAOS_BUILDER_IMAGE || 'smart-home-os-haos-builder' }}
+          image: smart-home-os-haos-builder
           command: |
             bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
@@ -78,7 +78,6 @@ jobs:
           sudo chown -R "$WORKSPACE_OWNER" /mnt/cache /mnt/output
           mkdir "$GITHUB_WORKSPACE/haos/output"
           sudo mount --bind /mnt/output "$GITHUB_WORKSPACE/haos/output"
-          mkdir -p /mnt/cache/cc
           sudo mkdir -p /mnt/cache/cc
           sudo chown -R "$WORKSPACE_OWNER" /mnt/cache/cc
           df -h
