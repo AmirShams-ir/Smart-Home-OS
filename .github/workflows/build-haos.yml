@@ -80,7 +80,7 @@ jobs:
         with:
           image: smart-home-os-haos-builder
           command: |
-            bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
+            bash -c 'sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
       - name: Build Home Assistant OS
         working-directory: haos
