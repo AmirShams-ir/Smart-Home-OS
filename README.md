@@ -23,7 +23,7 @@ This enables the Intel 1000 firmware family in the official HAOS Buildroot confi
 5. Select the HAOS ref (default: `dev`) and run the workflow.
 6. Download the generated image from the workflow run's **Artifacts** section.
 
-The workflow checks out the official `home-assistant/operating-system` repository and its Buildroot submodule, generates the selected board configuration, enables the Buildroot `BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000` option in the generated `.config`, builds the image, verifies that the firmware exists in the generated root filesystem, and uploads the images plus SHA256 checksums.
+The workflow checks out the official `home-assistant/operating-system` repository and its Buildroot submodule, builds the matching HAOS builder container, generates the selected board configuration, enables the Buildroot `BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000` option in the generated `.config`, builds the image, verifies that the firmware exists in the generated root filesystem, and uploads the images plus SHA256 checksums.
 
 ## Important notes
 
