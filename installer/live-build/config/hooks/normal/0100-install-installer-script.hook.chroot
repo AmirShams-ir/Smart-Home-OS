@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
-install -D -m 0755 /usr/src/smart-home-os-installer/installer.sh /usr/local/lib/smart-home-os-installer/installer.sh
+test -s /usr/local/lib/smart-home-os-installer/installer.sh
+chmod 0755 /usr/local/lib/smart-home-os-installer/installer.sh
 chmod 0755 /usr/local/sbin/smart-home-os-installer
 systemctl enable smart-home-os-installer.service
