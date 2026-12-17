@@ -68,18 +68,32 @@ jobs:
         run: docker build --tag smart-home-os-haos-builder --file Dockerfile .
 
       - name: Generate HAOS build configuration
-        uses: "./haos/.github/actions/haos-builder-command"
-        with:
-          image: smart-home-os-haos-builder
-          command: |
+        working-directory: haos
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --privileged \
+            -e BUILDER_UID="$(id -u)" \
+            -e BUILDER_GID="$(id -g)" \
+            -v "$PWD:/build" \
+            -v "/mnt/cache:/cache" \
+            -v "/mnt/output:/build/output" \
+            smart-home-os-haos-builder \
             make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}-config
 
       - name: Enable Intel Centrino Wireless-N 1000 firmware
         if: inputs.include_intel_1000_firmware
-        uses: "./haos/.github/actions/haos-builder-command"
-        with:
-          image: smart-home-os-haos-builder
-          command: |
+        working-directory: haos
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --privileged \
+            -e BUILDER_UID="$(id -u)" \
+            -e BUILDER_GID="$(id -g)" \
+            -v "$PWD:/build" \
+            -v "/mnt/cache:/cache" \
+            -v "/mnt/output:/build/output" \
+            smart-home-os-haos-builder \
             bash -c 'grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config || { sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; }; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
       - name: Build Home Assistant OS
