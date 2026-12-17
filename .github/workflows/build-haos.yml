@@ -49,6 +49,26 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Prepare Buildroot configuration
+        working-directory: haos
+        shell: bash
+        env:
+          BOARD: ${{ inputs.board || 'generic-x86-64' }}
+          INCLUDE_INTEL_1000: ${{ inputs.include_intel_1000_firmware }}
+        run: |
+          set -Eeuo pipefail
+          case "$BOARD" in
+            generic-x86-64) DEFCONFIG="generic_x86_64" ;;
+            ova)             DEFCONFIG="ova" ;;
+            *) echo "::error::Unsupported board: $BOARD"; exit 1 ;;
+          esac
+          echo "DEFCONFIG=$DEFCONFIG" >> "$GITHUB_ENV"
+          ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
+          if [[ "$INCLUDE_INTEL_1000" == "true" ]]; then
+            ./scripts/enter.sh bash -lc 'sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig'
+            ./scripts/enter.sh bash -lc 'grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
+          fi
+
       - name: Validate target and Buildroot configuration
         shell: bash
         env:
@@ -88,16 +108,7 @@ jobs:
 
       - name: Build Home Assistant OS
         working-directory: haos
-        shell: bash
-        env:
-          INCLUDE_INTEL_1000: ${{ inputs.include_intel_1000_firmware }}
-        run: |
-          set -Eeuo pipefail
-          ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
-          if [[ "${INCLUDE_INTEL_1000}" == "true" ]]; then
-            ./scripts/enter.sh bash -lc 'sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig'
-          fi
-          ./scripts/enter.sh make
+        run: ./scripts/enter.sh make
 
       - name: Verify Intel 1000 firmware in generated root filesystem
         if: inputs.include_intel_1000_firmware
