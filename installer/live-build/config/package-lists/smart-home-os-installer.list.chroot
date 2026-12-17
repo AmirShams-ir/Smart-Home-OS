@@ -1,0 +1,10 @@
+bash
+coreutils
+util-linux
+xz-utils
+systemd-sysv
+linux-image-amd64
+live-boot
+live-config
+live-config-systemd
+ca-certificates
