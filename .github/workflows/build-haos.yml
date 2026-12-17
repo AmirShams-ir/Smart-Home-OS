@@ -85,10 +85,12 @@ jobs:
       - name: Build Home Assistant OS
         working-directory: haos
         shell: bash
+        env:
+          INCLUDE_INTEL_1000: ${{ inputs.include_intel_1000_firmware }}
         run: |
           set -Eeuo pipefail
           ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
-          if [[ "${{ inputs.include_intel_1000_firmware }}" == "true" ]]; then
+          if [[ "${INCLUDE_INTEL_1000}" == "true" ]]; then
             ./scripts/enter.sh bash -lc 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig'
           fi
           ./scripts/enter.sh make
