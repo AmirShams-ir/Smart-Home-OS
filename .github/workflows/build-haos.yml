@@ -1,0 +1,126 @@
+name: Smart Home OS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      haos_ref:
+        description: "Home Assistant OS git ref (branch, tag or commit)"
+        required: true
+        default: "dev"
+        type: string
+      board:
+        description: "HAOS target board"
+        required: true
+        default: "generic-x86-64"
+        type: choice
+        options:
+          - generic-x86-64
+          - ova
+      include_intel_1000_firmware:
+        description: "Include Intel Centrino Wireless-N 1000 firmware"
+        required: true
+        default: true
+        type: boolean
+  push:
+    branches:
+      - main
+      - "feature/**"
+    paths:
+      - ".github/workflows/build-haos.yml"
+      - "patches/**"
+      - "README.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smart-home-os-haos-${{ github.ref }}-${{ github.event.inputs.board || 'generic-x86-64' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build HAOS (${{ inputs.board || 'generic-x86-64' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Smart Home OS
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout Home Assistant OS
+        uses: actions/checkout@v4
+        with:
+          repository: home-assistant/operating-system
+          ref: ${{ inputs.haos_ref || 'dev' }}
+          path: haos
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Validate target and Buildroot configuration
+        shell: bash
+        env:
+          BOARD: ${{ inputs.board || 'generic-x86-64' }}
+          INCLUDE_INTEL_1000: ${{ inputs.include_intel_1000_firmware || 'true' }}
+        run: |
+          set -Eeuo pipefail
+
+          case "$BOARD" in
+            generic-x86-64) DEFCONFIG="generic_x86_64" ;;
+            ova)             DEFCONFIG="ova" ;;
+            *) echo "::error::Unsupported board: $BOARD"; exit 1 ;;
+          esac
+
+          CONFIG="haos/buildroot-external/configs/${DEFCONFIG}_defconfig"
+          test -f "$CONFIG"
+
+          if [[ "$INCLUDE_INTEL_1000" == "true" ]]; then
+            if ! grep -q '^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$' "$CONFIG"; then
+              echo 'BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y' >> "$CONFIG"
+            fi
+          fi
+
+          echo "Selected board: $BOARD"
+          echo "Defconfig: $DEFCONFIG"
+          echo "Intel 1000 firmware enabled: $INCLUDE_INTEL_1000"
+          echo "BOARD=$BOARD" >> "$GITHUB_ENV"
+          echo "DEFCONFIG=$DEFCONFIG" >> "$GITHUB_ENV"
+
+      - name: Show build configuration
+        run: |
+          grep -E '^BR2_PACKAGE_LINUX_FIRMWARE(_IWLWIFI_1000)?=' \
+            "haos/buildroot-external/configs/${DEFCONFIG}_defconfig" || true
+
+      - name: Build Home Assistant OS
+        working-directory: haos
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ./scripts/enter.sh make "${DEFCONFIG}"
+
+      - name: Verify Intel 1000 firmware in generated root filesystem
+        if: inputs.include_intel_1000_firmware
+        working-directory: haos
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ROOTFS="output/target"
+          test -d "$ROOTFS"
+          find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print -quit | grep -q .
+          echo "Intel 1000 firmware found in root filesystem:"
+          find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print
+
+      - name: Generate checksums
+        working-directory: haos/output/images
+        run: sha256sum haos_* > SHA256SUMS
+
+      - name: Upload HAOS image artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-home-os-haos-${{ inputs.board || 'generic-x86-64' }}-${{ github.run_number }}
+          path: |
+            haos/output/images/haos_*
+            haos/output/images/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
