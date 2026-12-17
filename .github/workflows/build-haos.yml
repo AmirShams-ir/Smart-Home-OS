@@ -49,12 +49,20 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Prepare Buildroot configuration
+      - name: Generate HAOS build configuration
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ghcr.io/home-assistant/haos-builder:latest
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
           command: |
-            bash -c 'make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}_defconfig && if [ "${{ inputs.include_intel_1000_firmware }}" = "true" ]; then sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config; fi'
+            make ${{ inputs.board == 'ova' && 'ova_defconfig' || 'generic_x86_64_defconfig' }}
+
+      - name: Enable Intel Centrino Wireless-N 1000 firmware
+        if: inputs.include_intel_1000_firmware
+        uses: "./haos/.github/actions/haos-builder-command"
+        with:
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
+          command: |
+            bash -c 'grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config || { echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; }; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
       - name: Set up build disk space
         run: |
