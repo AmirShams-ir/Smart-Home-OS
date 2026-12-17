@@ -49,18 +49,22 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Build HAOS builder container
+        working-directory: haos
+        run: docker build --tag smart-home-os-haos-builder --file Dockerfile .
+
       - name: Generate HAOS build configuration
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'smart-home-os-haos-builder' }}
           command: |
-            make ${{ inputs.board == 'ova' && 'ova_defconfig' || 'generic_x86_64_defconfig' }}
+            make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}_defconfig
 
       - name: Enable Intel Centrino Wireless-N 1000 firmware
         if: inputs.include_intel_1000_firmware
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'smart-home-os-haos-builder' }}
           command: |
             bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
