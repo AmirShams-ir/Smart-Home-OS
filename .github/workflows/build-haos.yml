@@ -49,6 +49,20 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Prepare Buildroot output and build cache
+        run: |
+          set -Eeuo pipefail
+          df -h
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/cache /mnt/output
+          WORKSPACE_OWNER="$(stat -c '%U:%G' "$GITHUB_WORKSPACE")"
+          sudo chown -R "$WORKSPACE_OWNER" /mnt/cache /mnt/output
+          mkdir "$GITHUB_WORKSPACE/haos/output"
+          sudo mount --bind /mnt/output "$GITHUB_WORKSPACE/haos/output"
+          sudo mkdir -p /mnt/cache/cc
+          sudo chown -R "$WORKSPACE_OWNER" /mnt/cache/cc
+          df -h
+
       - name: Build HAOS builder container
         working-directory: haos
         run: docker build --tag smart-home-os-haos-builder --file Dockerfile .
@@ -67,20 +81,6 @@ jobs:
           image: smart-home-os-haos-builder
           command: |
             bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
-
-      - name: Set up build disk space
-        run: |
-          set -Eeuo pipefail
-          df -h
-          sudo rm -rf /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL
-          sudo mkdir -p /mnt/cache /mnt/output
-          WORKSPACE_OWNER="$(stat -c '%U:%G' "$GITHUB_WORKSPACE")"
-          sudo chown -R "$WORKSPACE_OWNER" /mnt/cache /mnt/output
-          mkdir "$GITHUB_WORKSPACE/haos/output"
-          sudo mount --bind /mnt/output "$GITHUB_WORKSPACE/haos/output"
-          sudo mkdir -p /mnt/cache/cc
-          sudo chown -R "$WORKSPACE_OWNER" /mnt/cache/cc
-          df -h
 
       - name: Build Home Assistant OS
         working-directory: haos
