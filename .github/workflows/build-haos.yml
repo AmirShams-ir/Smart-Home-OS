@@ -95,7 +95,7 @@ jobs:
           set -Eeuo pipefail
           ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
           if [[ "${INCLUDE_INTEL_1000}" == "true" ]]; then
-            ./scripts/enter.sh make olddefconfig BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y
+            ./scripts/enter.sh bash -lc 'sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig'
           fi
           ./scripts/enter.sh make
 
