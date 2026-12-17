@@ -21,14 +21,6 @@ on:
         required: true
         default: true
         type: boolean
-  push:
-    branches:
-      - main
-      - "feature/**"
-    paths:
-      - ".github/workflows/build-haos.yml"
-      - "patches/**"
-      - "README.md"
 
 permissions:
   contents: read
@@ -96,7 +88,8 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          ./scripts/enter.sh make "${DEFCONFIG}"
+          ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
+          ./scripts/enter.sh make
 
       - name: Verify Intel 1000 firmware in generated root filesystem
         if: inputs.include_intel_1000_firmware
