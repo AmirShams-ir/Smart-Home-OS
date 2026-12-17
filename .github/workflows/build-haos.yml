@@ -60,7 +60,7 @@ jobs:
         if: inputs.include_intel_1000_firmware
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:dev' }}
           command: |
             bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
