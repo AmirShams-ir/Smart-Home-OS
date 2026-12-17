@@ -1,0 +1,48 @@
+name: Smart Home OS Installer Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smart-home-os-installer
+  cancel-in-progress: false
+
+jobs:
+  build-installer:
+    name: Build bootable installer USB ISO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install live-build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools
+
+      - name: Build installer ISO
+        working-directory: installer/live-build
+        run: |
+          set -Eeuo pipefail
+          chmod +x auto/config
+          sudo ./auto/config
+          sudo lb build
+
+      - name: Verify output
+        run: |
+          set -Eeuo pipefail
+          find installer/live-build -maxdepth 1 -type f -name '*.iso' -size +10M -print -quit | grep -q .
+
+      - name: Upload installer ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-home-os-installer-${{ github.run_number }}
+          path: installer/live-build/*.iso
+          if-no-files-found: error
+          retention-days: 14
