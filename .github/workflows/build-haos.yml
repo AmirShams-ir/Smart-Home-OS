@@ -52,15 +52,15 @@ jobs:
       - name: Generate HAOS build configuration
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ghcr.io/home-assistant/haos-builder:dev
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
           command: |
-            make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}_defconfig
+            make ${{ inputs.board == 'ova' && 'ova_defconfig' || 'generic_x86_64_defconfig' }}
 
       - name: Enable Intel Centrino Wireless-N 1000 firmware
         if: inputs.include_intel_1000_firmware
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:dev' }}
+          image: ${{ vars.HAOS_BUILDER_IMAGE || 'ghcr.io/home-assistant/haos-builder:latest' }}
           command: |
             bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
