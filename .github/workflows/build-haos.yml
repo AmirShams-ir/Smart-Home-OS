@@ -96,6 +96,20 @@ jobs:
             smart-home-os-haos-builder \
             bash -c 'grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config || { sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; }; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
+      - name: Install persistent Intel Wi-Fi reload service
+        if: inputs.include_intel_1000_firmware
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ROOTFS_OVERLAY="$GITHUB_WORKSPACE/haos/buildroot-external/rootfs-overlay"
+          SERVICE_DIR="$ROOTFS_OVERLAY/usr/lib/systemd/system"
+          WANTS_DIR="$ROOTFS_OVERLAY/etc/systemd/system/multi-user.target.wants"
+          mkdir -p "$SERVICE_DIR" "$WANTS_DIR"
+          install -m 0644 "$GITHUB_WORKSPACE/haos-overlay/ha-wifi-firmware.service" "$SERVICE_DIR/ha-wifi-firmware.service"
+          ln -sfn /usr/lib/systemd/system/ha-wifi-firmware.service "$WANTS_DIR/ha-wifi-firmware.service"
+          echo "Installed boot-time Intel Wi-Fi reload service into HAOS rootfs overlay:"
+          ls -l "$SERVICE_DIR/ha-wifi-firmware.service" "$WANTS_DIR/ha-wifi-firmware.service"
+
       - name: Build Home Assistant OS
         working-directory: haos
         run: |
