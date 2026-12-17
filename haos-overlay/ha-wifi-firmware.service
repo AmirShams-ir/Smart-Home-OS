@@ -1,0 +1,14 @@
+[Unit]
+Description=Reload Intel Centrino Wireless-N 1000 Wi-Fi driver after firmware partition is mounted
+Requires=mnt-boot.mount
+After=mnt-boot.mount
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe -r iwlwifi
+ExecStart=/usr/bin/modprobe iwlwifi
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
