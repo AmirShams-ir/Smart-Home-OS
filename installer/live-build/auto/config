@@ -7,6 +7,7 @@ lb config noauto \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
   --debian-installer none \
+  --security false \
   --bootappend-live "boot=live components username=installer hostname=smart-home-os-installer" \
   --iso-application "Smart Home OS Installer" \
   --iso-publisher "AmirShams-ir" \
