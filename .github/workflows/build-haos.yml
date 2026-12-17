@@ -89,6 +89,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
+          ./scripts/enter.sh bash -lc 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig'
           ./scripts/enter.sh make
 
       - name: Verify Intel 1000 firmware in generated root filesystem
