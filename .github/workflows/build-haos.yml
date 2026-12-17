@@ -1,0 +1,123 @@
+name: Smart Home OS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      haos_ref:
+        description: "Home Assistant OS git ref (branch, tag or commit)"
+        required: true
+        default: "dev"
+        type: string
+      board:
+        description: "HAOS target board"
+        required: true
+        default: "generic-x86-64"
+        type: choice
+        options:
+          - generic-x86-64
+          - ova
+      include_intel_1000_firmware:
+        description: "Include Intel Centrino Wireless-N 1000 firmware"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smart-home-os-haos-${{ github.ref }}-${{ github.event.inputs.board || 'generic-x86-64' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build HAOS (${{ inputs.board || 'generic-x86-64' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Smart Home OS
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout Home Assistant OS
+        uses: actions/checkout@v4
+        with:
+          repository: home-assistant/operating-system
+          ref: ${{ inputs.haos_ref || 'dev' }}
+          path: haos
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Prepare Buildroot output and build cache
+        run: |
+          set -Eeuo pipefail
+          df -h
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/cache /mnt/output
+          WORKSPACE_OWNER="$(stat -c '%U:%G' "$GITHUB_WORKSPACE")"
+          sudo chown -R "$WORKSPACE_OWNER" /mnt/cache /mnt/output
+          mkdir "$GITHUB_WORKSPACE/haos/output"
+          sudo mount --bind /mnt/output "$GITHUB_WORKSPACE/haos/output"
+          sudo mkdir -p /mnt/cache/cc
+          sudo chown -R "$WORKSPACE_OWNER" /mnt/cache/cc
+          df -h
+
+      - name: Build HAOS builder container
+        working-directory: haos
+        run: docker build --tag smart-home-os-haos-builder --file Dockerfile .
+
+      - name: Generate HAOS build configuration
+        uses: "./haos/.github/actions/haos-builder-command"
+        with:
+          image: smart-home-os-haos-builder
+          command: |
+            make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}_defconfig
+
+      - name: Enable Intel Centrino Wireless-N 1000 firmware
+        if: inputs.include_intel_1000_firmware
+        uses: "./haos/.github/actions/haos-builder-command"
+        with:
+          image: smart-home-os-haos-builder
+          command: |
+            bash -c 'sed -i "/^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=/d" /build/output/.config; echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
+
+      - name: Build Home Assistant OS
+        working-directory: haos
+        run: |
+          set -Eeuo pipefail
+          ./scripts/enter.sh make
+
+      - name: Verify Intel 1000 firmware in generated root filesystem
+        if: inputs.include_intel_1000_firmware
+        working-directory: haos
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          ROOTFS="output/target"
+          test -d "$ROOTFS"
+          FIRMWARE="$ROOTFS/lib/firmware/iwlwifi-1000-5.ucode"
+          if [[ ! -s "$FIRMWARE" ]]; then
+            echo "::error::Required firmware is missing or empty: $FIRMWARE"
+            echo "Available Intel 1000 firmware files:"
+            find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print || true
+            exit 1
+          fi
+          echo "Verified Intel Centrino Wireless-N 1000 firmware in immutable root filesystem:"
+          ls -lh "$FIRMWARE"
+          sha256sum "$FIRMWARE"
+
+      - name: Generate checksums
+        working-directory: haos/output/images
+        run: sha256sum haos_* > SHA256SUMS
+
+      - name: Upload HAOS image artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-home-os-haos-${{ inputs.board || 'generic-x86-64' }}-${{ github.run_number }}
+          path: |
+            haos/output/images/haos_*
+            haos/output/images/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
