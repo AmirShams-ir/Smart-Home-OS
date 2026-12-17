@@ -69,34 +69,6 @@ jobs:
             ./scripts/enter.sh bash -lc 'grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
           fi
 
-      - name: Validate target and Buildroot configuration
-        shell: bash
-        env:
-          BOARD: ${{ inputs.board || 'generic-x86-64' }}
-          INCLUDE_INTEL_1000: ${{ inputs.include_intel_1000_firmware || 'true' }}
-        run: |
-          set -Eeuo pipefail
-
-          case "$BOARD" in
-            generic-x86-64) DEFCONFIG="generic_x86_64" ;;
-            ova)             DEFCONFIG="ova" ;;
-            *) echo "::error::Unsupported board: $BOARD"; exit 1 ;;
-          esac
-
-          CONFIG="haos/buildroot-external/configs/${DEFCONFIG}_defconfig"
-          test -f "$CONFIG"
-
-          echo "Selected board: $BOARD"
-          echo "Defconfig: $DEFCONFIG"
-          echo "Intel 1000 firmware enabled: $INCLUDE_INTEL_1000"
-          echo "BOARD=$BOARD" >> "$GITHUB_ENV"
-          echo "DEFCONFIG=$DEFCONFIG" >> "$GITHUB_ENV"
-
-      - name: Show build configuration
-        run: |
-          grep -E '^BR2_PACKAGE_LINUX_FIRMWARE(_IWLWIFI_1000)?=' \
-            "haos/buildroot-external/configs/${DEFCONFIG}_defconfig" || true
-
       - name: Set up build disk space
         run: |
           df -h
