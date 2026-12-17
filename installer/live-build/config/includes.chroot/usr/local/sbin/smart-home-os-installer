@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /bin/bash /usr/local/lib/smart-home-os-installer/installer.sh
