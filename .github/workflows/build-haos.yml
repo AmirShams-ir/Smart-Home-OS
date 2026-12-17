@@ -54,7 +54,7 @@ jobs:
         with:
           image: ghcr.io/home-assistant/haos-builder:latest
           command: |
-            make ${{ inputs.board == 'ova' && 'ova_defconfig' || 'generic_x86_64_defconfig' }}
+            bash -c 'make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}_defconfig'
 
       - name: Enable Intel Centrino Wireless-N 1000 firmware
         if: inputs.include_intel_1000_firmware
@@ -62,7 +62,7 @@ jobs:
         with:
           image: ghcr.io/home-assistant/haos-builder:latest
           command: |
-            bash -c 'grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config || { echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config; make olddefconfig; }; grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
+            bash -c 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig && grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y$" /build/output/.config'
 
       - name: Set up build disk space
         run: |
