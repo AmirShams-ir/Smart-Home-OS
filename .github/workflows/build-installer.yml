@@ -26,6 +26,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools
 
+      - name: Prepare installer filesystem tree
+        run: |
+          set -Eeuo pipefail
+          mkdir -p installer/live-build/config/includes.chroot/usr/local/lib/smart-home-os-installer
+          install -m 0755 installer/installer.sh installer/live-build/config/includes.chroot/usr/local/lib/smart-home-os-installer/installer.sh
+
       - name: Build installer ISO
         working-directory: installer/live-build
         run: |
@@ -34,10 +40,17 @@ jobs:
           sudo ./auto/config
           sudo lb build
 
-      - name: Verify output
+      - name: Verify generated ISO
         run: |
           set -Eeuo pipefail
-          find installer/live-build -maxdepth 1 -type f -name '*.iso' -size +10M -print -quit | grep -q .
+          ISO="$(find installer/live-build -maxdepth 1 -type f -name '*.iso' -size +10M -print -quit)"
+          test -n "$ISO"
+          mkdir -p /tmp/iso-check
+          xorriso -osirrox on -indev "$ISO" -extract /live/filesystem.squashfs /tmp/iso-check/filesystem.squashfs
+          sudo unsquashfs -f -d /tmp/iso-check/rootfs /tmp/iso-check/filesystem.squashfs
+          test -s /tmp/iso-check/rootfs/usr/local/lib/smart-home-os-installer/installer.sh
+          test -x /tmp/iso-check/rootfs/usr/local/sbin/smart-home-os-installer
+          test -f /tmp/iso-check/rootfs/etc/systemd/system/multi-user.target.wants/smart-home-os-installer.service
 
       - name: Upload installer ISO
         uses: actions/upload-artifact@v4
