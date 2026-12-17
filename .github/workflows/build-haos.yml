@@ -56,7 +56,7 @@ jobs:
       - name: Generate HAOS build configuration
         uses: "./haos/.github/actions/haos-builder-command"
         with:
-          image: ${{ vars.HAOS_BUILDER_IMAGE || 'smart-home-os-haos-builder' }}
+          image: smart-home-os-haos-builder
           command: |
             make ${{ inputs.board == 'ova' && 'ova' || 'generic_x86_64' }}_defconfig
 
@@ -78,6 +78,7 @@ jobs:
           sudo chown -R "$WORKSPACE_OWNER" /mnt/cache /mnt/output
           mkdir "$GITHUB_WORKSPACE/haos/output"
           sudo mount --bind /mnt/output "$GITHUB_WORKSPACE/haos/output"
+          mkdir -p /mnt/cache/cc
           sudo mkdir -p /mnt/cache/cc
           sudo chown -R "$WORKSPACE_OWNER" /mnt/cache/cc
           df -h
