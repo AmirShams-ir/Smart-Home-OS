@@ -96,12 +96,16 @@ jobs:
           set -Eeuo pipefail
           ROOTFS="output/target"
           test -d "$ROOTFS"
-          if ! find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print -quit | grep -q .; then
-            echo "::error::Intel 1000 firmware was not found in output/target"
+          FIRMWARE="$ROOTFS/lib/firmware/iwlwifi-1000-5.ucode"
+          if [[ ! -s "$FIRMWARE" ]]; then
+            echo "::error::Required firmware is missing or empty: $FIRMWARE"
+            echo "Available Intel 1000 firmware files:"
+            find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print || true
             exit 1
           fi
-          echo "Intel 1000 firmware found in root filesystem:"
-          find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print
+          echo "Verified Intel Centrino Wireless-N 1000 firmware in immutable root filesystem:"
+          ls -lh "$FIRMWARE"
+          sha256sum "$FIRMWARE"
 
       - name: Generate checksums
         working-directory: haos/output/images
