@@ -81,6 +81,10 @@ jobs:
         run: |
           df -h
           sudo rm -rf /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL
+          sudo mkdir -p /mnt/cache /mnt/output
+          sudo chown -R "$USER:$USER" /mnt/cache /mnt/output
+          mkdir -p "$GITHUB_WORKSPACE/haos/output"
+          sudo mount --bind /mnt/output "$GITHUB_WORKSPACE/haos/output"
 
       - name: Build Home Assistant OS
         working-directory: haos
@@ -91,7 +95,7 @@ jobs:
           set -Eeuo pipefail
           ./scripts/enter.sh make "${DEFCONFIG}"_defconfig
           if [[ "${INCLUDE_INTEL_1000}" == "true" ]]; then
-            ./scripts/enter.sh bash -lc 'echo "BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y" >> /build/output/.config && make olddefconfig'
+            ./scripts/enter.sh make BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_1000=y olddefconfig
           fi
           ./scripts/enter.sh make
 
@@ -103,7 +107,10 @@ jobs:
           set -Eeuo pipefail
           ROOTFS="output/target"
           test -d "$ROOTFS"
-          find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print -quit | grep -q .
+          if ! find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print -quit | grep -q .; then
+            echo "::error::Intel 1000 firmware was not found in output/target"
+            exit 1
+          fi
           echo "Intel 1000 firmware found in root filesystem:"
           find "$ROOTFS" -type f -name 'iwlwifi-1000-*.ucode' -print
 
