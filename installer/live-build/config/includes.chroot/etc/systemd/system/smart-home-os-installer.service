@@ -1,7 +1,6 @@
 [Unit]
 Description=Smart Home OS interactive installer
 After=live-config.service
-Wants=network-online.target
 
 [Service]
 Type=simple
