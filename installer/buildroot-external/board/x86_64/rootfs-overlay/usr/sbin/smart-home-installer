@@ -1,85 +1,200 @@
 #!/bin/sh
+# Smart Home OS Installer
+# Usage: installer.sh SOURCE_DISK TARGET_DISK
+# Example: installer.sh /dev/sdb /dev/sda
 set -eu
+
 PATH=/sbin:/bin:/usr/sbin:/usr/bin
 export PATH
-TITLE="Smart Home OS Installer"
-say(){ printf '%s\n' "$*"; }
-die(){ say "ERROR: $*"; exec sh; }
 
-clear
-say "=============================================="
-say "        SMART HOME OS INSTALLER"
-say "=============================================="
-say "Minimal Buildroot environment — no Debian/Ubuntu."
+PROGRAM=${0##*/}
+MOUNT_ROOT=/mnt/haos-source
+IMAGE_DIR=
+IMAGE=
+SOURCE_DISK=
+TARGET_DISK=
+
+say() { printf '%s\n' "$*"; }
+die() {
+  say "ERROR: $*" >&2
+  exit 1
+}
+usage() {
+  cat <<EOF
+Smart Home OS Installer
+
+Usage:
+  $PROGRAM SOURCE_DISK TARGET_DISK
+
+Example:
+  $PROGRAM /dev/sdb /dev/sda
+
+Arguments:
+  SOURCE_DISK  USB/data disk containing the HAOS image
+  TARGET_DISK  Whole destination disk to be erased and installed
+
+Supported images:
+  haos_generic-x86-64-*.img
+  haos_generic-x86-64-*.img.xz
+
+Optional checksum sidecar:
+  IMAGE_FILENAME.sha256
+EOF
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "Required command not found: $1"
+}
+
+[ "$#" -eq 2 ] || { usage; exit 2; }
+
+for cmd in lsblk findmnt mount umount readlink sha256sum dd sync blockdev xz awk sed grep; do
+  need "$cmd"
+done
+
+resolve_disk() {
+  input=$1
+  [ -b "$input" ] || die "Device does not exist or is not a block device: $input"
+  resolved=$(readlink -f "$input") || die "Cannot resolve device: $input"
+  [ -b "$resolved" ] || die "Resolved path is not a block device: $resolved"
+  type=$(lsblk -dnro TYPE "$resolved" 2>/dev/null | head -n 1)
+  [ "$type" = disk ] || die "Expected a whole disk (for example /dev/sdb), got: $input"
+  printf '%s\n' "$resolved"
+}
+
+SOURCE_DISK=$(resolve_disk "$1")
+TARGET_DISK=$(resolve_disk "$2")
+
+[ "$SOURCE_DISK" != "$TARGET_DISK" ] || die "Source and target must be different physical disks."
+
+source_bytes=$(blockdev --getsize64 "$SOURCE_DISK") || die "Cannot read source disk capacity."
+target_bytes=$(blockdev --getsize64 "$TARGET_DISK") || die "Cannot read target disk capacity."
+[ "$source_bytes" -gt 0 ] || die "Source disk has zero capacity."
+[ "$target_bytes" -gt 0 ] || die "Target disk has zero capacity."
+
+say "============================================================"
+say "                 SMART HOME OS INSTALLER"
+say "============================================================"
+say "Source disk:      $SOURCE_DISK"
+lsblk -dno MODEL,SIZE,SERIAL "$SOURCE_DISK" 2>/dev/null || true
+say "Destination disk: $TARGET_DISK"
+lsblk -dno MODEL,SIZE,SERIAL "$TARGET_DISK" 2>/dev/null || true
 say
 
-# Mount candidate USB data partitions read-only and locate the HAOS image.
-mkdir -p /mnt/source
-IMAGE=""
-for part in $(lsblk -rpn -o NAME,TYPE,RM | awk '$2=="part" && $3=="1" {print $1}'); do
-  mp="/mnt/source/$(basename "$part")"
-  mkdir -p "$mp"
-  mount -o ro "$part" "$mp" 2>/dev/null || continue
-  found="$(find "$mp" -type f \( -name 'haos_generic-x86-64-*.img' -o -name 'haos_generic-x86-64-*.img.xz' \) -print -quit 2>/dev/null || true)"
-  if [ -n "$found" ]; then IMAGE="$found"; SOURCE_PART="$part"; break; fi
-done
-[ -n "$IMAGE" ] || die "HAOS image not found. Put haos_generic-x86-64-*.img or .img.xz on a USB data drive."
-
-say "Image: $IMAGE"
-if [ -f "$IMAGE.sha256" ]; then
-  (cd "$(dirname "$IMAGE")" && sha256sum -c "$(basename "$IMAGE").sha256") || die "SHA256 check failed."
-else
-  say "WARNING: no SHA256 sidecar found."
-  printf "Type CONTINUE to proceed without checksum: "
-  read answer
-  [ "$answer" = CONTINUE ] || die "Cancelled."
+# Never allow a mounted target disk or any of its partitions.
+if lsblk -nrpo MOUNTPOINT "$TARGET_DISK" | grep -q '^/'; then
+  die "Target disk or one of its partitions is mounted. Unmount it before installing."
 fi
 
-# Show only fixed disks; omit the physical disk holding the source image.
-SOURCE_DISK="$(lsblk -ndo PKNAME "$SOURCE_PART" 2>/dev/null || true)"
-[ -n "$SOURCE_DISK" ] && SOURCE_DISK="/dev/$SOURCE_DISK" || SOURCE_DISK="$(lsblk -ndo NAME "$SOURCE_PART")"
-say
-say "Destination disks:"
-i=0
-: > /tmp/targets
-for disk in $(lsblk -dnpo NAME,TYPE,RM | awk '$2=="disk" && $3=="0" {print $1}'); do
-  [ "$disk" = "$SOURCE_DISK" ] && continue
-  [ -b "$disk" ] || continue
-  mounted="$(lsblk -nrpo MOUNTPOINT "$disk" | grep -c '^/' || true)"
-  [ "$mounted" -eq 0 ] || continue
-  i=$((i+1))
-  echo "$disk" >> /tmp/targets
-  model="$(lsblk -dno MODEL "$disk" | sed 's/^ *//')"
-  size="$(lsblk -dno SIZE "$disk")"
-  printf " %d) %s  %s  %s\n" "$i" "$disk" "$size" "$model"
+# Mount source data partitions read-only. Source is a whole disk argument;
+# the image is expected to live in one of its partitions.
+mkdir -p "$MOUNT_ROOT"
+mounted_any=0
+cleanup() {
+  for mp in "$MOUNT_ROOT"/*; do
+    [ -d "$mp" ] || continue
+    if findmnt -rn "$mp" >/dev/null 2>&1; then
+      umount "$mp" 2>/dev/null || true
+    fi
+  done
+}
+trap cleanup EXIT INT TERM
+
+IMAGE_COUNT=0
+for part in $(lsblk -lnpo NAME,TYPE "$SOURCE_DISK" | awk '$2 == "part" {print $1}'); do
+  [ -b "$part" ] || continue
+  part_name=${part##*/}
+  mountpoint="$MOUNT_ROOT/$part_name"
+  mkdir -p "$mountpoint"
+  if mount -o ro "$part" "$mountpoint" 2>/dev/null; then
+    mounted_any=1
+    # Limit the search to known HAOS raw image names.
+    while IFS= read -r candidate; do
+      [ -n "$candidate" ] || continue
+      IMAGE_COUNT=$((IMAGE_COUNT + 1))
+      IMAGE=$candidate
+      IMAGE_DIR=$mountpoint
+    done <<EOF
+$(find "$mountpoint" -type f \( -name 'haos_generic-x86-64-*.img' -o -name 'haos_generic-x86-64-*.img.xz' \) -print 2>/dev/null)
+EOF
+  fi
 done
-[ "$i" -gt 0 ] || die "No eligible internal disks found."
-printf "Select disk number: "
-read choice
-case "$choice" in *[!0-9]*|'') die "Invalid choice.";; esac
-TARGET="$(sed -n "${choice}p" /tmp/targets)"
-[ -n "$TARGET" ] || die "Invalid selection."
+
+[ "$mounted_any" -eq 1 ] || die "No readable data partition found on source disk: $SOURCE_DISK"
+[ "$IMAGE_COUNT" -gt 0 ] || die "No HAOS generic x86-64 .img or .img.xz file found on source disk."
+[ "$IMAGE_COUNT" -eq 1 ] || die "Found $IMAGE_COUNT HAOS images. Keep exactly one image on the source disk."
+
+[ -s "$IMAGE" ] || die "HAOS image is empty or unreadable: $IMAGE"
+case "$IMAGE" in
+  *.img|*.img.xz) ;;
+  *) die "Unsupported image format: $IMAGE" ;;
+esac
+
+say "Selected image:"
+say "  $IMAGE"
+ls -lh "$IMAGE" 2>/dev/null || true
+
+# Verify a checksum when the matching sidecar exists. If it does not,
+# stop rather than silently installing an unverified image.
+if [ -f "$IMAGE.sha256" ]; then
+  say "Verifying SHA-256..."
+  (cd "$(dirname "$IMAGE")" && sha256sum -c "$(basename "$IMAGE").sha256") || die "SHA-256 verification failed."
+else
+  die "Matching checksum file not found: $IMAGE.sha256. Place the SHA-256 sidecar beside the image."
+fi
+
+# Validate target is large enough. For compressed images, stream-decompress
+# to a temporary file only to determine exact raw size, then use that file.
+RAW_IMAGE=$IMAGE
+if [ "$IMAGE" = "*.img.xz" ]; then
+  :
+fi
+case "$IMAGE" in
+  *.img.xz)
+    say "Checking compressed image and calculating its expanded size..."
+    RAW_IMAGE=/run/haos-installer-image.img
+    mkdir -p /run
+    xz -t "$IMAGE" || die "XZ image integrity test failed."
+    xz -dc "$IMAGE" > "$RAW_IMAGE" || die "Image decompression failed."
+    [ -s "$RAW_IMAGE" ] || die "Expanded image is empty."
+    ;;
+esac
+
+raw_bytes=$(wc -c < "$RAW_IMAGE" | tr -d ' ')
+[ "$raw_bytes" -gt 0 ] || die "Cannot determine raw image size."
+[ "$target_bytes" -ge "$raw_bytes" ] || die "Target disk is smaller than the HAOS image."
 
 say
-say "WARNING: ALL DATA ON THIS DISK WILL BE DESTROYED."
-lsblk -dno NAME,MODEL,SERIAL,SIZE "$TARGET"
-printf "Type exactly %s to confirm: " "$TARGET"
-read confirm
-[ "$confirm" = "$TARGET" ] || die "Confirmation mismatch."
-printf "Type ERASE-AND-INSTALL: "
-read confirm
-[ "$confirm" = ERASE-AND-INSTALL ] || die "Cancelled."
+say "READY TO INSTALL"
+say "Source image: $IMAGE"
+say "Image size:   $raw_bytes bytes"
+say "Target disk:  $TARGET_DISK"
+say "ALL DATA ON THE TARGET DISK WILL BE PERMANENTLY ERASED."
+say
+printf "Type exactly '%s' to start installation: " "$TARGET_DISK"
+IFS= read -r confirmation
+[ "$confirmation" = "$TARGET_DISK" ] || die "Confirmation did not match. Installation cancelled."
 
-# Stream-decompress into dd: no large temporary raw image and no xz package in HAOS.
-say "Writing HAOS image..."
-case "$IMAGE" in
-  *.img.xz) xz -dc "$IMAGE" | dd of="$TARGET" bs=4M status=progress conv=fsync ;;
-  *.img) dd if="$IMAGE" of="$TARGET" bs=4M status=progress conv=fsync ;;
-  *) die "Unsupported image format." ;;
-esac
+# Re-check critical invariants immediately before destructive write.
+[ -b "$TARGET_DISK" ] || die "Target disk disappeared."
+[ "$SOURCE_DISK" != "$TARGET_DISK" ] || die "Source/target collision detected."
+if lsblk -nrpo MOUNTPOINT "$TARGET_DISK" | grep -q '^/'; then
+  die "Target became mounted; refusing to write."
+fi
+
+say
+say "Writing HAOS image to $TARGET_DISK ..."
+dd if="$RAW_IMAGE" of="$TARGET_DISK" bs=4M conv=fsync
 sync
-say "Installation completed. Remove USB media and reboot."
-printf "Reboot now? [y/N] "
-read answer
-[ "$answer" = y ] || [ "$answer" = Y ] && reboot
-exec sh
+blockdev --rereadpt "$TARGET_DISK" 2>/dev/null || true
+say
+say "SUCCESS: Home Assistant OS image was written successfully."
+say "Remove the installer USB and the source USB before rebooting."
+printf "Reboot now? [y/N]: "
+IFS= read -r answer
+case "$answer" in
+  y|Y|yes|YES) reboot ;;
+  *) say "Power off or reboot manually when ready." ;;
+esac
+
+exit 0
