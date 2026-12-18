@@ -1,13 +1,19 @@
 #!/bin/sh
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
-mkdir -p /run /tmp /mnt/installer /mnt/source
+mkdir -p /run /tmp /mnt/installer /mnt/haos-source
 mount -t devpts devpts /dev/pts 2>/dev/null || true
 /sbin/mdev -s 2>/dev/null || true
+
 echo
 echo "Smart Home OS Installer — Buildroot standalone"
-echo "Preparing storage devices..."
-sleep 2
-exec /usr/sbin/smart-home-installer
+echo "Ready."
+echo
+echo "Usage: installer.sh SOURCE_DISK TARGET_DISK"
+echo "Example: installer.sh /dev/sdb /dev/sda"
+echo
+
+exec /bin/sh
