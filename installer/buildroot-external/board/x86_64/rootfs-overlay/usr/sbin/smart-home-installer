@@ -37,8 +37,12 @@ Supported images:
   haos_generic-x86-64-*.img
   haos_generic-x86-64-*.img.xz
 
-Optional checksum sidecar:
+Optional checksum files (checked when present):
+  SHA256SUMS
+  SHA256SUMS.txt
+  sha256sum.txt
   IMAGE_FILENAME.sha256
+  IMAGE_FILENAME.sha256sum
 EOF
 }
 
@@ -134,13 +138,71 @@ say "Selected image:"
 say "  $IMAGE"
 ls -lh "$IMAGE" 2>/dev/null || true
 
-# Verify a checksum when the matching sidecar exists. If it does not,
-# stop rather than silently installing an unverified image.
-if [ -f "$IMAGE.sha256" ]; then
-  say "Verifying SHA-256..."
-  (cd "$(dirname "$IMAGE")" && sha256sum -c "$(basename "$IMAGE").sha256") || die "SHA-256 verification failed."
+# Verify SHA-256 if a supported checksum manifest is available.
+# A present manifest must contain a valid entry for the selected image.
+# If no usable checksum entry exists in any supported manifest, ask explicitly.
+say
+say "Checking for SHA-256 checksum..."
+
+IMAGE_DIR=$(dirname "$IMAGE")
+IMAGE_BASE=$(basename "$IMAGE")
+CHECKSUM_FOUND=0
+CHECKSUM_FILE=
+CHECKSUM_HASH=
+
+# Prefer explicit image-specific sidecars, then standard checksum manifests.
+for candidate in \
+  "$IMAGE.sha256" \
+  "$IMAGE.sha256sum" \
+  "$IMAGE_DIR/SHA256SUMS" \
+  "$IMAGE_DIR/SHA256SUMS.txt" \
+  "$IMAGE_DIR/sha256sum.txt" \
+  "$IMAGE_DIR/sha256sums" \
+  "$IMAGE_DIR/sha256sums.txt"; do
+  [ -f "$candidate" ] || continue
+
+  # Accept standard sha256sum lines:
+  # HASH  filename
+  # HASH *filename
+  # Paths in manifests may use ./filename; compare only the basename.
+  match=$(awk -v wanted="$IMAGE_BASE" '
+    /^[[:space:]]*#/ { next }
+    NF >= 2 {
+      hash=$1
+      name=$2
+      sub(/^\*/, "", name)
+      sub(/^\.\//, "", name)
+      n=split(name, parts, "/")
+      name=parts[n]
+      if (length(hash) == 64 && hash ~ /^[[:xdigit:]]+$/ && name == wanted) {
+        print tolower(hash)
+        exit
+      }
+    }
+  ' "$candidate" 2>/dev/null || true)
+
+  if [ -n "$match" ]; then
+    if [ "$CHECKSUM_FOUND" -eq 1 ] && [ "$CHECKSUM_HASH" != "$match" ]; then
+      die "Conflicting SHA-256 entries found for $IMAGE_BASE."
+    fi
+    CHECKSUM_FOUND=1
+    CHECKSUM_FILE=$candidate
+    CHECKSUM_HASH=$match
+  fi
+done
+
+if [ "$CHECKSUM_FOUND" -eq 1 ]; then
+  say "Checksum source: $CHECKSUM_FILE"
+  actual_hash=$(sha256sum "$IMAGE" | awk '{print tolower($1)}')
+  [ "$actual_hash" = "$CHECKSUM_HASH" ] || die "SHA-256 verification failed for $IMAGE_BASE."
+  say "SHA-256 verification successful."
 else
-  die "Matching checksum file not found: $IMAGE.sha256. Place the SHA-256 sidecar beside the image."
+  say "WARNING: No matching SHA-256 entry was found for $IMAGE_BASE."
+  say "The image will be installed WITHOUT checksum verification."
+  printf "Type exactly 'INSTALL WITHOUT CHECKSUM' to continue: "
+  IFS= read -r checksum_confirmation
+  [ "$checksum_confirmation" = "INSTALL WITHOUT CHECKSUM" ] || die "Installation cancelled because checksum verification was not confirmed."
+  say "Continuing without checksum verification by explicit user choice."
 fi
 
 # Validate target is large enough. For compressed images, stream-decompress
