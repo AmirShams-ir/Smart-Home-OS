@@ -16,7 +16,7 @@ Custom Home Assistant Operating System build pipeline and a standalone Buildroot
 1. Open Actions → Smart Home OS Installer Build.
 2. Run the workflow and download the `smart-home-os-installer-buildroot-*` artifact.
 3. Write the ISO to an installer USB drive.
-4. Put the HAOS `.img` or `.img.xz` and matching `.sha256` sidecar on a data partition of a source USB drive.
+4. Put the HAOS `.img` or `.img.xz` on a data partition of a source USB drive. SHA-256 verification is optional: the installer recognizes standard `SHA256SUMS` manifests and image-specific `.sha256` / `.sha256sum` sidecars. If no matching checksum is found, it requires explicit confirmation before continuing.
 5. Boot the installer USB. At the shell prompt run, for example:
 
    ```sh
@@ -25,7 +25,7 @@ Custom Home Assistant Operating System build pipeline and a standalone Buildroot
 
    The first disk is the source containing HAOS; the second is the destination disk to be erased.
 
-The installer verifies the image checksum, checks the destination, requests the exact target device path as confirmation, and writes HAOS to the complete destination disk.
+The installer verifies the image checksum when a matching entry exists, requests an extra confirmation if no checksum is available, checks the destination, requests the exact target device path as destructive-write confirmation, and writes HAOS to the complete destination disk.
 
 ## Safety
 The destination disk is overwritten completely. Use whole-disk paths, never partition paths, and verify device names before confirming. Test with disposable disks until hardware validation is complete.
