@@ -48,7 +48,7 @@ need() {
 
 [ "$#" -eq 2 ] || { usage; exit 2; }
 
-for cmd in lsblk findmnt mount umount readlink sha256sum dd sync blockdev xz awk sed grep; do
+for cmd in lsblk findmnt mount umount readlink sha256sum dd sync blockdev xz awk sed grep wc tr head; do
   need "$cmd"
 done
 
@@ -146,9 +146,6 @@ fi
 # Validate target is large enough. For compressed images, stream-decompress
 # to a temporary file only to determine exact raw size, then use that file.
 RAW_IMAGE=$IMAGE
-if [ "$IMAGE" = "*.img.xz" ]; then
-  :
-fi
 case "$IMAGE" in
   *.img.xz)
     say "Checking compressed image and calculating its expanded size..."
