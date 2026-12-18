@@ -13,14 +13,23 @@ installer.sh /dev/sdb /dev/sda
 - First argument: **source disk**. A data partition on this disk must contain exactly one HAOS generic x86-64 raw image.
 - Second argument: **destination disk**. This entire disk will be overwritten.
 
-The image may be named `haos_generic-x86-64-*.img` or `haos_generic-x86-64-*.img.xz`. A matching SHA-256 sidecar is required and must be named by appending `.sha256` to the image filename, for example:
+The image may be named `haos_generic-x86-64-*.img` or `haos_generic-x86-64-*.img.xz`. SHA-256 verification is supported but optional.
+
+The installer checks these checksum formats in the image's directory:
+
+- Image-specific sidecars: append `.sha256` or `.sha256sum` to the complete image filename.
+- Standard manifests: `SHA256SUMS`, `SHA256SUMS.txt`, `sha256sum.txt`, `sha256sums`, or `sha256sums.txt`.
+
+For example, the following is accepted:
 
 ```
 haos_generic-x86-64-19.0.dev0.img.xz
-haos_generic-x86-64-19.0.dev0.img.xz.sha256
+SHA256SUMS
 ```
 
-The installer mounts source partitions read-only, searches them for the image, verifies its checksum, checks that the target is a whole disk and large enough, rejects source/target collisions and mounted target partitions, and asks the user to type the exact destination device path before writing.
+A standard manifest must contain a SHA-256 line whose filename matches the selected image (including when the manifest uses a relative path such as `./haos_generic-x86-64-19.0.dev0.img.xz`). If a matching entry is found, the hash is always checked and a mismatch stops installation. If no matching entry is available, the installer warns and requires the exact confirmation `INSTALL WITHOUT CHECKSUM` before proceeding. A malformed or conflicting matching checksum never silently bypasses verification.
+
+The installer mounts source partitions read-only, searches them for exactly one image, checks that the target is a whole disk and large enough, rejects source/target collisions and mounted target partitions, and asks the user to type the exact destination device path before writing.
 
 For `.img.xz`, the current implementation expands the image into the installer's temporary `/run` filesystem before writing. Ensure the installer has enough RAM for the expanded image. A future streaming implementation can remove this temporary-space requirement while retaining exact size checks.
 
