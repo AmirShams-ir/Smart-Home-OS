@@ -1,0 +1,85 @@
+#!/bin/sh
+set -eu
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+TITLE="Smart Home OS Installer"
+say(){ printf '%s\n' "$*"; }
+die(){ say "ERROR: $*"; exec sh; }
+
+clear
+say "=============================================="
+say "        SMART HOME OS INSTALLER"
+say "=============================================="
+say "Minimal Buildroot environment — no Debian/Ubuntu."
+say
+
+# Mount candidate USB data partitions read-only and locate the HAOS image.
+mkdir -p /mnt/source
+IMAGE=""
+for part in $(lsblk -rpn -o NAME,TYPE,RM | awk '$2=="part" && $3=="1" {print $1}'); do
+  mp="/mnt/source/$(basename "$part")"
+  mkdir -p "$mp"
+  mount -o ro "$part" "$mp" 2>/dev/null || continue
+  found="$(find "$mp" -type f \( -name 'haos_generic-x86-64-*.img' -o -name 'haos_generic-x86-64-*.img.xz' \) -print -quit 2>/dev/null || true)"
+  if [ -n "$found" ]; then IMAGE="$found"; SOURCE_PART="$part"; break; fi
+done
+[ -n "$IMAGE" ] || die "HAOS image not found. Put haos_generic-x86-64-*.img or .img.xz on a USB data drive."
+
+say "Image: $IMAGE"
+if [ -f "$IMAGE.sha256" ]; then
+  (cd "$(dirname "$IMAGE")" && sha256sum -c "$(basename "$IMAGE").sha256") || die "SHA256 check failed."
+else
+  say "WARNING: no SHA256 sidecar found."
+  printf "Type CONTINUE to proceed without checksum: "
+  read answer
+  [ "$answer" = CONTINUE ] || die "Cancelled."
+fi
+
+# Show only fixed disks; omit the physical disk holding the source image.
+SOURCE_DISK="$(lsblk -ndo PKNAME "$SOURCE_PART" 2>/dev/null || true)"
+[ -n "$SOURCE_DISK" ] && SOURCE_DISK="/dev/$SOURCE_DISK" || SOURCE_DISK="$(lsblk -ndo NAME "$SOURCE_PART")"
+say
+say "Destination disks:"
+i=0
+: > /tmp/targets
+for disk in $(lsblk -dnpo NAME,TYPE,RM | awk '$2=="disk" && $3=="0" {print $1}'); do
+  [ "$disk" = "$SOURCE_DISK" ] && continue
+  [ -b "$disk" ] || continue
+  mounted="$(lsblk -nrpo MOUNTPOINT "$disk" | grep -c '^/' || true)"
+  [ "$mounted" -eq 0 ] || continue
+  i=$((i+1))
+  echo "$disk" >> /tmp/targets
+  model="$(lsblk -dno MODEL "$disk" | sed 's/^ *//')"
+  size="$(lsblk -dno SIZE "$disk")"
+  printf " %d) %s  %s  %s\n" "$i" "$disk" "$size" "$model"
+done
+[ "$i" -gt 0 ] || die "No eligible internal disks found."
+printf "Select disk number: "
+read choice
+case "$choice" in *[!0-9]*|'') die "Invalid choice.";; esac
+TARGET="$(sed -n "${choice}p" /tmp/targets)"
+[ -n "$TARGET" ] || die "Invalid selection."
+
+say
+say "WARNING: ALL DATA ON THIS DISK WILL BE DESTROYED."
+lsblk -dno NAME,MODEL,SERIAL,SIZE "$TARGET"
+printf "Type exactly %s to confirm: " "$TARGET"
+read confirm
+[ "$confirm" = "$TARGET" ] || die "Confirmation mismatch."
+printf "Type ERASE-AND-INSTALL: "
+read confirm
+[ "$confirm" = ERASE-AND-INSTALL ] || die "Cancelled."
+
+# Stream-decompress into dd: no large temporary raw image and no xz package in HAOS.
+say "Writing HAOS image..."
+case "$IMAGE" in
+  *.img.xz) xz -dc "$IMAGE" | dd of="$TARGET" bs=4M status=progress conv=fsync ;;
+  *.img) dd if="$IMAGE" of="$TARGET" bs=4M status=progress conv=fsync ;;
+  *) die "Unsupported image format." ;;
+esac
+sync
+say "Installation completed. Remove USB media and reboot."
+printf "Reboot now? [y/N] "
+read answer
+[ "$answer" = y ] || [ "$answer" = Y ] && reboot
+exec sh
