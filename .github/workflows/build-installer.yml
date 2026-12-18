@@ -45,6 +45,7 @@ jobs:
           chmod +x installer/buildroot-external/board/x86_64/post-build.sh
           chmod +x installer/buildroot-external/board/x86_64/rootfs-overlay/init
           chmod +x installer/buildroot-external/board/x86_64/rootfs-overlay/usr/sbin/smart-home-installer
+          chmod +x installer/buildroot-external/board/x86_64/rootfs-overlay/usr/bin/installer.sh
 
       - name: Build minimal installer kernel and initramfs
         run: |
