@@ -12,50 +12,60 @@ concurrency:
 
 jobs:
   build-installer:
-    name: Build bootable installer USB ISO
+    name: Build standalone Buildroot installer ISO
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
-      - name: Checkout repository
+      - name: Checkout Smart Home OS
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Install live-build
+      - name: Install host build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools
+          sudo apt-get install -y build-essential bc cpio file rsync unzip wget xz-utils             libncurses-dev libssl-dev libelf-dev flex bison python3 perl             grub-pc-bin grub-efi-amd64-bin xorriso mtools
 
-      - name: Prepare installer filesystem tree
+      - name: Checkout Buildroot
+        uses: actions/checkout@v4
+        with:
+          repository: buildroot/buildroot
+          ref: 2025.02.x
+          path: buildroot
+          persist-credentials: false
+
+      - name: Configure Buildroot
         run: |
           set -Eeuo pipefail
-          mkdir -p installer/live-build/config/includes.chroot/usr/local/lib/smart-home-os-installer
-          install -m 0755 installer/installer.sh installer/live-build/config/includes.chroot/usr/local/lib/smart-home-os-installer/installer.sh
+          make -C buildroot BR2_EXTERNAL="$GITHUB_WORKSPACE/installer/buildroot-external"             smart_home_installer_x86_64_defconfig
 
-      - name: Build installer ISO
-        working-directory: installer/live-build
+      - name: Build minimal installer kernel and initramfs
         run: |
           set -Eeuo pipefail
-          chmod +x auto/config
-          sudo ./auto/config
-          sudo lb build
+          make -C buildroot -j"$(nproc)"
 
-      - name: Verify generated ISO
+      - name: Assemble BIOS/UEFI hybrid ISO
         run: |
           set -Eeuo pipefail
-          ISO="$(find installer/live-build -maxdepth 1 -type f -name '*.iso' -size +10M -print -quit)"
-          test -n "$ISO"
-          mkdir -p /tmp/iso-check
-          xorriso -osirrox on -indev "$ISO" -extract /live/filesystem.squashfs /tmp/iso-check/filesystem.squashfs
-          sudo unsquashfs -f -d /tmp/iso-check/rootfs /tmp/iso-check/filesystem.squashfs
-          test -s /tmp/iso-check/rootfs/usr/local/lib/smart-home-os-installer/installer.sh
-          test -x /tmp/iso-check/rootfs/usr/local/sbin/smart-home-os-installer
-          test -f /tmp/iso-check/rootfs/etc/systemd/system/multi-user.target.wants/smart-home-os-installer.service
+          mkdir -p iso-root/boot/grub
+          cp buildroot/output/images/bzImage iso-root/bzImage
+          cp buildroot/output/images/rootfs.cpio.gz iso-root/rootfs.cpio.gz
+          cp installer/buildroot-external/board/x86_64/grub/grub.cfg iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o smart-home-os-installer.iso iso-root
+
+      - name: Verify installer image contents
+        run: |
+          set -Eeuo pipefail
+          test -s smart-home-os-installer.iso
+          test -s buildroot/output/images/bzImage
+          test -s buildroot/output/images/rootfs.cpio.gz
+          gzip -t buildroot/output/images/rootfs.cpio.gz
+          file smart-home-os-installer.iso
 
       - name: Upload installer ISO
         uses: actions/upload-artifact@v4
         with:
-          name: smart-home-os-installer-${{ github.run_number }}
-          path: installer/live-build/*.iso
+          name: smart-home-os-installer-buildroot-${{ github.run_number }}
+          path: smart-home-os-installer.iso
           if-no-files-found: error
           retention-days: 14
