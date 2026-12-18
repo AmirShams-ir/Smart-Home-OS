@@ -4,22 +4,28 @@ Custom Home Assistant Operating System build pipeline and a standalone Buildroot
 
 ## Components
 - **HAOS image builder**: builds custom Home Assistant OS for generic x86-64, with optional Intel Centrino Wireless-N 1000 firmware.
-- **Smart Home OS Installer**: minimal standalone Linux kernel + BusyBox + util-linux + xz environment built with Buildroot. It is not Debian Live, Ubuntu Live, or HAOS itself.
+- **Smart Home OS Installer**: minimal standalone Linux kernel + BusyBox + util-linux + xz environment built with Buildroot.
 
 ## Build HAOS
 1. Open Actions → Smart Home OS Build.
 2. Select generic-x86-64.
 3. Keep Intel 1000 firmware enabled for Foxconn NT-535.
-4. Download the image artifact and SHA-256 sidecar.
+4. Download the image artifact and its SHA-256 sidecar.
 
 ## Build installer
 1. Open Actions → Smart Home OS Installer Build.
-2. Run workflow and download the smart-home-os-installer-buildroot-* artifact.
-3. Write the ISO to a USB drive.
-4. Put the HAOS .img or .img.xz and its matching .sha256 sidecar on a second USB data drive.
-5. Boot the installer USB, select the internal disk and confirm the destructive operation.
+2. Run the workflow and download the `smart-home-os-installer-buildroot-*` artifact.
+3. Write the ISO to an installer USB drive.
+4. Put the HAOS `.img` or `.img.xz` and matching `.sha256` sidecar on a data partition of a source USB drive.
+5. Boot the installer USB. At the shell prompt run, for example:
 
-Compressed images are streamed through xz directly into dd by the standalone installer. No decompression utility is needed in HAOS.
+   ```sh
+   installer.sh /dev/sdb /dev/sda
+   ```
+
+   The first disk is the source containing HAOS; the second is the destination disk to be erased.
+
+The installer verifies the image checksum, checks the destination, requests the exact target device path as confirmation, and writes HAOS to the complete destination disk.
 
 ## Safety
-The installer overwrites the complete destination disk. It requires two confirmations and excludes the disk holding the source image. It is an initial prototype and must be tested on disposable disks before production use.
+The destination disk is overwritten completely. Use whole-disk paths, never partition paths, and verify device names before confirming. Test with disposable disks until hardware validation is complete.
