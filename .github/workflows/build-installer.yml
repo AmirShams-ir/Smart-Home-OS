@@ -39,6 +39,13 @@ jobs:
           set -Eeuo pipefail
           make -C buildroot BR2_EXTERNAL="$GITHUB_WORKSPACE/installer/buildroot-external"             smart_home_installer_x86_64_defconfig
 
+      - name: Set executable permissions for Buildroot hooks and init scripts
+        run: |
+          set -Eeuo pipefail
+          chmod +x installer/buildroot-external/board/x86_64/post-build.sh
+          chmod +x installer/buildroot-external/board/x86_64/rootfs-overlay/init
+          chmod +x installer/buildroot-external/board/x86_64/rootfs-overlay/usr/sbin/smart-home-installer
+
       - name: Build minimal installer kernel and initramfs
         run: |
           set -Eeuo pipefail
